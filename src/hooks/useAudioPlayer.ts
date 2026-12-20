@@ -152,6 +152,9 @@ export function useAudioPlayer(
       const ctx = new Ctor();
       const node = ctx.createAnalyser();
       node.fftSize = 256;
+      // Lower than the 0.8 default: less temporal smearing in the byte data
+      // itself, so per-bar valleys and bass envelope troughs survive.
+      node.smoothingTimeConstant = 0.62;
       const source = ctx.createMediaElementSource(audio);
       source.connect(node);
       node.connect(ctx.destination);

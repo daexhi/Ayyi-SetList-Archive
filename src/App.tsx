@@ -17,7 +17,6 @@ import {
   formatTime,
   normalizeGenre,
   parseTrackHash,
-  smoothValue,
 } from './lib/playerUtils';
 
 function parseDurationLabel(label: string | undefined): number {
@@ -29,7 +28,6 @@ function parseDurationLabel(label: string | undefined): number {
 
 export default function App() {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const mainRef = useRef<HTMLDivElement>(null);
   const orbitRef = useRef<HTMLSpanElement>(null);
 
   const [search, setSearch] = useState('');
@@ -150,8 +148,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [togglePlay, skipBy, setVolume, player.volume, playNext, playPrevious]);
 
-  // 3D chrome orbit word: 16-layer extrusion with a gentle sway — it never tumbles
-  // edge-on, so the letters keep their natural proportions; pauses while the tab is hidden.
+  // 3D chrome orbit word: 16-layer extrusion (60px) on a WIDE swing — rotateY
+  // ±42°, rotateX ±14°, travel ±10vw / ±6-7vh / z -60..+110px — approaching the
+  // original's broad orbit but stopping short of its 90° edge-on tumble that
+  // flattened the letters (gepeng). Pauses while the tab is hidden.
   useEffect(() => {
     const word = orbitRef.current;
     if (!word) return;
@@ -167,16 +167,22 @@ export default function App() {
     word.style.transform = transformAt(0, 0, 0, -3, -16, 1);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-    const drift = window.innerWidth < 640 ? 5 : 2.5;
+    const isMobileViewport = window.innerWidth < 640;
+    const driftX = 10;
+    const driftY = isMobileViewport ? 7 : 6;
+    const zPeak = isMobileViewport ? 70 : 110;
+    const zFar = isMobileViewport ? -40 : -60;
     const frames: Keyframe[] = [
       { transform: transformAt(0, 0, 0, -3, -16, 1), offset: 0 },
-      { transform: transformAt(-drift, 1.5, 30, 2, -6, 1.01), offset: 0.25 },
-      { transform: transformAt(drift * 0.4, -2, 10, 4, 8, 0.99), offset: 0.5 },
-      { transform: transformAt(drift, 1, 40, -2, 17, 1.02), offset: 0.75 },
+      { transform: transformAt(-driftX, -driftY, zPeak, -12, -42, 1.06), offset: 0.18 },
+      { transform: transformAt(driftX * 0.6, driftY, zFar, 12, 28, 0.95), offset: 0.38 },
+      { transform: transformAt(driftX, -driftY * 0.6, zPeak, -6, 42, 1.06), offset: 0.55 },
+      { transform: transformAt(-driftX * 0.6, driftY, zFar, 14, -6, 0.94), offset: 0.75 },
+      { transform: transformAt(-driftX * 0.4, 0, 30, 4, -24, 1), offset: 0.9 },
       { transform: transformAt(0, 0, 0, -3, -16, 1), offset: 1 },
     ];
     const animation = word.animate(frames, {
-      duration: 28000,
+      duration: 24000,
       iterations: Infinity,
       easing: 'ease-in-out',
     });
@@ -191,44 +197,13 @@ export default function App() {
     };
   }, []);
 
-  // Beat-reactive glow intensity, smoothed toward the bass level.
-  useEffect(() => {
-    const element = mainRef.current;
-    if (!element) return;
-    if (!player.isPlaying || !analyser) {
-      element.style.setProperty('--beat-intensity', '0');
-      return;
-    }
-    const bassBins = 4;
-    const dataArray = new Uint8Array(bassBins);
-    let intensity = 0;
-    let raf = 0;
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      analyser.getByteFrequencyData(dataArray);
-      let sum = 0;
-      for (let i = 0; i < bassBins; i += 1) sum += dataArray[i] ?? 0;
-      const target = sum / bassBins / 255;
-      const next = smoothValue(intensity, target);
-      if (Math.abs(next - intensity) > 0.005 || next > 0.01) {
-        intensity = next;
-        element.style.setProperty('--beat-intensity', intensity.toFixed(3));
-      }
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [player.isPlaying, analyser]);
-
   const handlePlayAll = () => {
     const first = visibleSetlists[0];
     if (first) void playTrack(first);
   };
 
   return (
-    <div
-      ref={mainRef}
-      className="min-h-screen bg-dark-surface font-sans selection:bg-neon-cyan/30 overflow-x-hidden"
-    >
+    <div className="min-h-screen bg-dark-surface font-sans selection:bg-neon-cyan/30 overflow-x-hidden">
       <div className="sr-only" role="status" aria-live="polite">
         {player.isPlaying
           ? `Now playing ${currentSetlist.title}`

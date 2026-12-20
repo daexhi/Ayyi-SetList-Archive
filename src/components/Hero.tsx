@@ -71,7 +71,7 @@ export default function Hero({
         <AnimatePresence mode="wait" initial={false}>
           <motion.h1
             key={setlist.id}
-            className="text-4xl md:text-7xl font-extrabold tracking-tighter leading-none mb-8 text-white uppercase break-words"
+            className="neon-glow text-4xl md:text-7xl font-extrabold tracking-tighter leading-none mb-8 text-white uppercase break-words"
             initial={reduceMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={reduceMotion ? undefined : { opacity: 0, y: -12 }}

@@ -76,8 +76,16 @@
 }
 
 .neon-glow {
-  text-shadow: 0 0 calc(5px + var(--beat-intensity, 0) * 20px) var(--accent);
-  transition: text-shadow 0.05s ease-out;
+  /* Festival halo driven by --beat-intensity (0..1), published from the
+     visualizer bass envelope: stronger bass = brighter/wider glow, clamped
+     alphas so the glyphs stay crisp. At 0 (paused settled / reduced
+     motion) it is a faint static halo with no pulsing. */
+  text-shadow:
+    0 0 calc(0.07em + var(--beat-intensity, 0) * 0.3em)
+      rgb(0 242 255 / calc(0.2 + var(--beat-intensity, 0) * 0.6)),
+    0 0 calc(0.24em + var(--beat-intensity, 0) * 0.72em)
+      rgb(188 19 254 / calc(0.08 + var(--beat-intensity, 0) * 0.42));
+  transition: text-shadow 60ms ease-out;
 }
 
 @keyframes spin-slow {

@@ -31,6 +31,15 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
   // attacks from the settled baseline instead of jumping.
   const stateRef = useRef({ smoothed: new Float32Array(MAX_BARS), envelope: 0 });
 
+  // On unmount only, clear the published beat value (effect reruns for
+  // pause/play hand the publication over to the next loop instance).
+  useEffect(() => {
+    if (isBlurred) return;
+    return () => {
+      document.documentElement.style.setProperty('--beat-intensity', '0');
+    };
+  }, [isBlurred]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
@@ -51,10 +60,23 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
       // Dynamic bar count from the live canvas width: bars always span the
       // full inner width edge-to-edge at any viewport size.
       barCount = barCountForWidth(rect.width, isBlurred);
+      const targetW = Math.max(1, Math.round(rect.width * dpr));
+      const targetH = Math.max(1, Math.round(rect.height * dpr));
+      // Assigning canvas.width/height clears the canvas, so reuse the
+      // current backing store when the size is unchanged (pause/play
+      // effect reruns call resize() again) instead of flashing blank.
+      if (
+        canvas.width === targetW &&
+        canvas.height === targetH &&
+        width === rect.width &&
+        height === rect.height
+      ) {
+        return;
+      }
       width = rect.width;
       height = rect.height;
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
+      canvas.width = targetW;
+      canvas.height = targetH;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const grad = ctx.createLinearGradient(0, height, 0, 0);
       gradient = grad;
@@ -79,6 +101,20 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
       }
     };
 
+    // Publish the bass envelope as --beat-intensity on :root so the hero
+    // title glow pulses from the exact same envelope as these bars (single
+    // source of truth, in sync on every hit). Stepped to 0.01 so identical
+    // frames skip the DOM write; the blurred instance never publishes.
+    let lastBeat = -1;
+    const publishBeat = (value: number) => {
+      if (isBlurred) return;
+      const stepped = Math.round(value * 100) / 100;
+      if (stepped !== lastBeat) {
+        lastBeat = stepped;
+        document.documentElement.style.setProperty('--beat-intensity', stepped.toFixed(2));
+      }
+    };
+
     resize();
     const resizeObserver = new ResizeObserver(() => {
       resize();
@@ -89,20 +125,21 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
     // Reduced motion, or no analyser (CORS fallback): one static idle frame,
     // no RAF loop and no fake beat.
     if (reducedMotion || !analyser) {
+      publishBeat(0);
       drawIdle();
       return () => resizeObserver.disconnect();
     }
 
     const dataArray = new Uint8Array(analyser.frequencyBinCount);
-    // Bass bins up to ~200 Hz drive the beat envelope (kick/bass energy),
+    // Low bins (up to ~600 Hz) drive the beat envelope (kick/bass energy),
     // weighted toward the lowest bins where the kick lives.
     const binHz = analyser.context.sampleRate / Math.max(1, analyser.fftSize);
-    const bassBinCount = Math.max(2, Math.min(32, Math.round(200 / Math.max(binHz, 1))));
+    const bassBinCount = Math.max(3, Math.min(8, Math.round(600 / Math.max(binHz, 1))));
     // Perceptual (log-like) mapping ceiling: energy above ~17 kHz is sparse;
     // stopping there keeps the right-hand bars alive instead of empty.
     const mapCeiling = Math.max(16, Math.floor(dataArray.length * 0.72));
-    const gain = isBlurred ? 1.5 : 1.35;
-    // Time-based asymmetric approach: fast attack, gentle release.
+    // Time-based asymmetric approach: fast attack, quicker release while
+    // playing so valleys and glow troughs can fall between beats.
     const blend = (prev: number, target: number, ratePerSec: number, dt: number) =>
       smoothValue(prev, target, 1 - Math.exp(-ratePerSec * dt));
 
@@ -132,26 +169,30 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
           weighted += (dataArray[i] ?? 0) * w;
           weightSum += w;
         }
-        bassTarget = Math.min(1, (weighted / weightSum / 255) * 1.5);
+        const bassNorm = weighted / weightSum / 255;
+        bassTarget = Math.min(1, Math.pow(bassNorm, 2.4) * 1.25);
       }
-      const envRate = bassTarget > stateRef.current.envelope ? 24 : isActive ? 6 : 4;
+      const envRate = bassTarget > stateRef.current.envelope ? 30 : isActive ? 12 : 4;
       stateRef.current.envelope = Math.max(
         0,
         Math.min(1, blend(stateRef.current.envelope, bassTarget, envRate, dt)),
       );
+      publishBeat(stateRef.current.envelope);
 
-      const multiplier = isBlurred ? 1.2 : 0.85;
+      // Headroom cap: even a saturated bar stops at ~70% of panel height.
+      const multiplier = isBlurred ? 0.74 : 0.7;
       const barWidth = width / barCount;
       let maxHeight = 0;
       for (let i = 0; i < barCount; i += 1) {
         let raw = 0;
         if (isActive) {
-          // Log-like bin range per bar (resolution concentrated at low
-          // frequencies), scored by peak+average so transients hit hard.
+          // Quadratic bin range per bar (resolution concentrated at low
+          // frequencies), scored by average+peak so transients hit hard
+          // without every bar clipping to the same maximum.
           const t0 = i / barCount;
           const t1 = (i + 1) / barCount;
-          const start = Math.floor(Math.pow(t0, 3) * mapCeiling);
-          const end = Math.max(start + 1, Math.floor(Math.pow(t1, 3) * mapCeiling));
+          const start = Math.floor(Math.pow(t0, 2) * mapCeiling);
+          const end = Math.max(start + 1, Math.floor(Math.pow(t1, 2) * mapCeiling));
           let sum = 0;
           let peak = 0;
           const cappedEnd = Math.min(end, dataArray.length);
@@ -161,13 +202,15 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
             if (v > peak) peak = v;
           }
           const avg = sum / Math.max(1, cappedEnd - start);
-          raw = Math.min(1, ((peak * 0.65 + avg * 0.35) / 255) * gain);
+          const combined = (peak * 0.4 + avg * 0.6) / 255;
+          raw = Math.min(1, Math.pow(combined, 1.75) * 1.05);
         }
         const prev = stateRef.current.smoothed[i] ?? 0;
-        // Attack follows the hit almost immediately; release is slower so
-        // bars dance without jitter. While paused every bar decays toward
+        // Attack follows the hit almost immediately; release is quicker
+        // while playing so valleys fall between beats. While paused every
+        // bar decays toward
         // the baseline over ~0.8-1.2s (decay-out, no sudden disappearance).
-        const rate = raw > prev ? 22 : isActive ? 7 : 4.2;
+        const rate = raw > prev ? 26 : isActive ? 10 : 4.2;
         stateRef.current.smoothed[i] = blend(prev, raw, rate, dt);
         heights[i] = Math.max(0, (stateRef.current.smoothed[i] ?? 0) * height * multiplier);
         if ((heights[i] ?? 0) > maxHeight) maxHeight = heights[i] ?? 0;
@@ -177,14 +220,14 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
         // Halo pass (cheap bloom): wider, slightly taller bars in additive
         // composite with the cached gradient; alpha follows the beat.
         // The blurred background canvas gets its bloom from CSS blur instead.
-        const glowAlpha = 0.1 + Math.pow(stateRef.current.envelope, 1.35) * 0.55;
+        const glowAlpha = 0.04 + Math.pow(stateRef.current.envelope, 1.5) * 0.5;
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = glowAlpha;
         ctx.fillStyle = gradient;
         for (let i = 0; i < barCount; i += 1) {
           const barHeight = heights[i] ?? 0;
           if (barHeight > 0) {
-            const haloHeight = Math.min(height, barHeight * 1.06 + 4);
+            const haloHeight = Math.min(height * 0.75, barHeight * 1.05 + 4);
             ctx.fillRect(
               i * barWidth - barWidth * 0.45,
               height - haloHeight,
@@ -198,21 +241,25 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
       }
 
       ctx.fillStyle = gradient;
+      ctx.globalAlpha = isBlurred ? 0.85 : 0.56;
       for (let i = 0; i < barCount; i += 1) {
         const barHeight = heights[i] ?? 0;
         if (barHeight > 0) {
           ctx.fillRect(i * barWidth, height - barHeight, Math.max(1, barWidth - 1), barHeight);
         }
       }
+      ctx.globalAlpha = 1;
 
       if (!isBlurred) {
         // Bright bar tips: a thin solid-accent cap whose alpha rides the beat.
-        ctx.globalAlpha = Math.min(0.85, 0.25 + stateRef.current.envelope * 0.6);
+        const tipAlpha = 0.12 + Math.pow(stateRef.current.envelope, 1.35) * 0.88;
+        const tipHeight = 3 + stateRef.current.envelope * 5;
+        ctx.globalAlpha = Math.min(1, tipAlpha);
         ctx.fillStyle = ACCENT;
         for (let i = 0; i < barCount; i += 1) {
           const barHeight = heights[i] ?? 0;
           if (barHeight > 6) {
-            ctx.fillRect(i * barWidth, height - barHeight, Math.max(2, barWidth - 1), 3);
+            ctx.fillRect(i * barWidth, height - barHeight, Math.max(2, barWidth - 1), tipHeight);
           }
         }
         ctx.globalAlpha = 1;
@@ -222,6 +269,7 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
       // entirely (a replay restarts RAF via the isActive effect rerun).
       if (!isActive && stateRef.current.envelope <= 0.02 && maxHeight <= 2.5) {
         stateRef.current.envelope = 0;
+        publishBeat(0);
         for (let i = 0; i < barCount; i += 1) stateRef.current.smoothed[i] = 0;
         drawIdle();
         return;
