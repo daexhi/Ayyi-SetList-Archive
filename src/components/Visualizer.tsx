@@ -50,6 +50,7 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let gradient: CanvasGradient | null = null;
     let tipSprite: HTMLCanvasElement | null = null;
+    let bloomSprite: HTMLCanvasElement | null = null;
     let width = 0;
     let height = 0;
     let barCount = barCountForWidth(container.getBoundingClientRect().width, isBlurred);
@@ -217,29 +218,66 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
         if ((heights[i] ?? 0) > maxHeight) maxHeight = heights[i] ?? 0;
       }
 
-      // Single-geometry bars (v4): halo, body, and tip share the exact same
-      // x, width, and (integer-snapped) top edge per bin, so nothing can
-      // render as a floating square or a second/shadow bar. The halo only
-      // bleeds sideways (same top and height as the body); the beat glow
-      // lives in a bright segment at the very top *inside* the bar's own
-      // height, growing monotonically with the bass envelope.
+      // Single-geometry bars (v4) + beat bloom (v5): halo, body, and tip
+      // share the exact same x, width, and (integer-snapped) top edge per
+      // bin, so nothing can render as a floating square or a second/shadow
+      // bar. The v5 bloom is a cached radial-gradient sprite (alpha 0 at
+      // its rim) drawn additively behind the body, centred on each bar's
+      // top edge in a wide faint layer plus a tighter core layer, so on a
+      // strong beat every bar is enveloped by soft cyan light bleeding
+      // outward above the skyline - like a festival lamp halo around a
+      // shape, never a hard-edged duplicate bar. Bloom strength rides the
+      // same bass envelope monotonically (stronger beat = stronger bloom)
+      // and is scaled per bar by that bar's own smoothed value, so loud
+      // peaks bloom harder than quiet bins. The body then draws over the
+      // bloom's lower half, keeping the silhouette crisp like the v4 tip.
       const env = stateRef.current.envelope;
 
       if (!isBlurred) {
-        const glowAlpha = 0.05 + Math.pow(env, 1.5) * 0.45;
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = glowAlpha;
-        ctx.fillStyle = gradient;
-        for (let i = 0; i < barCount; i += 1) {
-          const barH = Math.round(heights[i] ?? 0);
-          if (barH > 0) {
-            const bw = Math.max(1, barWidth - 1);
-            const cx = i * barWidth + bw / 2;
-            ctx.fillRect(cx - bw * 0.95, height - barH, Math.max(2, bw * 1.9), barH);
+        if (!bloomSprite) {
+          bloomSprite = document.createElement('canvas');
+          bloomSprite.width = 128;
+          bloomSprite.height = 128;
+          const bctx = bloomSprite.getContext('2d');
+          if (bctx) {
+            const rg = bctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            rg.addColorStop(0, 'rgba(0, 242, 255, 0.85)');
+            rg.addColorStop(0.35, 'rgba(0, 200, 255, 0.38)');
+            rg.addColorStop(0.65, 'rgba(0, 160, 255, 0.14)');
+            rg.addColorStop(1, 'rgba(0, 140, 255, 0)');
+            bctx.fillStyle = rg;
+            bctx.fillRect(0, 0, 128, 128);
           }
         }
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = 1;
+        if (bloomSprite) {
+          const bloomEnv = Math.pow(env, 1.6);
+          const wideAlpha = 0.04 + bloomEnv * 0.34;
+          const coreAlpha = 0.06 + bloomEnv * 0.62;
+          ctx.globalCompositeOperation = 'lighter';
+          for (let i = 0; i < barCount; i += 1) {
+            const barH = Math.round(heights[i] ?? 0);
+            if (barH < 4) continue;
+            const barVal = stateRef.current.smoothed[i] ?? 0;
+            const factor = 0.5 + 0.5 * barVal;
+            const cx = i * barWidth + barWidth / 2;
+            const topY = height - barH;
+            // Wider than tall, like a lamp halo hugging the bar tops:
+            // overlapping sprites merge into one soft band above the
+            // skyline instead of per-bar vertical curtains.
+            const wideW = Math.min(76, Math.max(28, barWidth * 7));
+            const wideH = Math.min(84, Math.max(26, barH * 0.45), wideW * 1.35);
+            ctx.globalAlpha = wideAlpha * factor;
+            ctx.drawImage(bloomSprite, cx - wideW / 2, topY - wideH * 0.65, wideW, wideH);
+            if (barH >= 6) {
+              const coreW = Math.min(44, Math.max(16, barWidth * 3.2));
+              const coreH = Math.min(54, Math.max(16, barH * 0.34), coreW * 1.4);
+              ctx.globalAlpha = coreAlpha * factor;
+              ctx.drawImage(bloomSprite, cx - coreW / 2, topY - coreH / 2, coreW, coreH);
+            }
+          }
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+        }
       }
 
       ctx.fillStyle = gradient;
