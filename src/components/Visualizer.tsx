@@ -49,6 +49,7 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let gradient: CanvasGradient | null = null;
+    let tipSprite: HTMLCanvasElement | null = null;
     let width = 0;
     let height = 0;
     let barCount = barCountForWidth(container.getBoundingClientRect().width, isBlurred);
@@ -216,24 +217,25 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
         if ((heights[i] ?? 0) > maxHeight) maxHeight = heights[i] ?? 0;
       }
 
+      // Single-geometry bars (v4): halo, body, and tip share the exact same
+      // x, width, and (integer-snapped) top edge per bin, so nothing can
+      // render as a floating square or a second/shadow bar. The halo only
+      // bleeds sideways (same top and height as the body); the beat glow
+      // lives in a bright segment at the very top *inside* the bar's own
+      // height, growing monotonically with the bass envelope.
+      const env = stateRef.current.envelope;
+
       if (!isBlurred) {
-        // Halo pass (cheap bloom): wider, slightly taller bars in additive
-        // composite with the cached gradient; alpha follows the beat.
-        // The blurred background canvas gets its bloom from CSS blur instead.
-        const glowAlpha = 0.04 + Math.pow(stateRef.current.envelope, 1.5) * 0.5;
+        const glowAlpha = 0.05 + Math.pow(env, 1.5) * 0.45;
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = glowAlpha;
         ctx.fillStyle = gradient;
         for (let i = 0; i < barCount; i += 1) {
-          const barHeight = heights[i] ?? 0;
-          if (barHeight > 0) {
-            const haloHeight = Math.min(height * 0.75, barHeight * 1.05 + 4);
-            ctx.fillRect(
-              i * barWidth - barWidth * 0.45,
-              height - haloHeight,
-              Math.max(2, barWidth * 1.9),
-              haloHeight,
-            );
+          const barH = Math.round(heights[i] ?? 0);
+          if (barH > 0) {
+            const bw = Math.max(1, barWidth - 1);
+            const cx = i * barWidth + bw / 2;
+            ctx.fillRect(cx - bw * 0.95, height - barH, Math.max(2, bw * 1.9), barH);
           }
         }
         ctx.globalCompositeOperation = 'source-over';
@@ -241,28 +243,55 @@ export default function Visualizer({ analyser, isActive, isBlurred = false }: Vi
       }
 
       ctx.fillStyle = gradient;
-      ctx.globalAlpha = isBlurred ? 0.85 : 0.56;
+      ctx.globalAlpha = isBlurred ? 0.85 : 0.82;
       for (let i = 0; i < barCount; i += 1) {
-        const barHeight = heights[i] ?? 0;
-        if (barHeight > 0) {
-          ctx.fillRect(i * barWidth, height - barHeight, Math.max(1, barWidth - 1), barHeight);
+        const barH = Math.round(heights[i] ?? 0);
+        if (barH > 0) {
+          ctx.fillRect(i * barWidth, height - barH, Math.max(1, barWidth - 1), barH);
         }
       }
       ctx.globalAlpha = 1;
 
       if (!isBlurred) {
-        // Bright bar tips: a thin solid-accent cap whose alpha rides the beat.
-        const tipAlpha = 0.12 + Math.pow(stateRef.current.envelope, 1.35) * 0.88;
-        const tipHeight = 3 + stateRef.current.envelope * 5;
-        ctx.globalAlpha = Math.min(1, tipAlpha);
-        ctx.fillStyle = ACCENT;
-        for (let i = 0; i < barCount; i += 1) {
-          const barHeight = heights[i] ?? 0;
-          if (barHeight > 6) {
-            ctx.fillRect(i * barWidth, height - barHeight, Math.max(2, barWidth - 1), tipHeight);
+        // Beat tip (v4.1): a soft neon cap *inside* the bar's own top edge,
+        // drawn from a cached 1xN gradient sprite (bright at the very top,
+        // fading down into the body) in additive composite — no hard-edged
+        // block, no separate square. Brightness rides the bass envelope:
+        // stronger beat = brighter cap. Drawn with the same x/width/top as
+        // the body, only ever downward from the bar's top edge.
+        if (!tipSprite) {
+          tipSprite = document.createElement('canvas');
+          tipSprite.width = 1;
+          tipSprite.height = 64;
+          const sctx = tipSprite.getContext('2d');
+          if (sctx) {
+            const sg = sctx.createLinearGradient(0, 64, 0, 0);
+            sg.addColorStop(0, 'rgba(0, 242, 255, 0)');
+            sg.addColorStop(0.55, 'rgba(0, 242, 255, 0.45)');
+            sg.addColorStop(1, ACCENT);
+            sctx.fillStyle = sg;
+            sctx.fillRect(0, 0, 1, 64);
           }
         }
-        ctx.globalAlpha = 1;
+        if (tipSprite) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = Math.min(1, 0.18 + Math.pow(env, 1.35) * 0.82);
+          for (let i = 0; i < barCount; i += 1) {
+            const barH = Math.round(heights[i] ?? 0);
+            if (barH >= 6) {
+              const tipH = Math.min(barH, Math.max(3, Math.min(34, Math.round(barH * 0.3))));
+              ctx.drawImage(
+                tipSprite,
+                i * barWidth,
+                height - barH,
+                Math.max(1, barWidth - 1),
+                tipH,
+              );
+            }
+          }
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+        }
       }
 
       // Settled after pause: park on the idle baseline and stop the loop
