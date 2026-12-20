@@ -10,6 +10,7 @@ import PlayerBar from './components/PlayerBar';
 import Visualizer from './components/Visualizer';
 import { validatedSetlists, getSetlistById } from './data/setlists';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
+import { useOfflineDownloads } from './hooks/useOfflineDownloads';
 import type { Setlist } from './types';
 import {
   buildTrackHash,
@@ -82,6 +83,8 @@ export default function App() {
     retryCurrent,
     loadDuration,
   } = useAudioPlayer(audioRef, orderIds);
+
+  const { offlineStates, toggleDownload } = useOfflineDownloads(validatedSetlists);
 
   const currentSetlist = player.currentSetlist;
   const currentDurationLabel =
@@ -295,6 +298,8 @@ export default function App() {
             setSelectedTag('all');
             setSort('default');
           }}
+          offlineStates={offlineStates}
+          onToggleOfflineDownload={toggleDownload}
         />
 
         <footer className="y2k-footer">

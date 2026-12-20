@@ -41,6 +41,9 @@ export const setlistSchema = z.object({
  * Risk: signed shared-link tokens can expire or be revoked, which would break playback.
  * Mitigation path: re-host the masters on object storage (R2/S3/CDN) with stable URLs
  * and only replace `audioUrl` values here. See README "Audio hosting".
+ * Offline downloads (mobile PWA) cache a copy under a stable key derived from the
+ * URL pathname (see src/lib/offlineAudio.ts), so downloaded tracks keep playing
+ * after a signature rotation until removed or evicted.
  */
 export const SETLISTS: Setlist[] = [
   {

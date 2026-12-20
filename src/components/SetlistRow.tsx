@@ -4,8 +4,9 @@
  */
 import { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Clock, Pause, Play } from 'lucide-react';
+import { Check, Clock, Download, Loader2, Pause, Play } from 'lucide-react';
 import type { Setlist } from '../types';
+import type { OfflineDownloadState } from '../lib/offlineAudio';
 import { normalizeGenres } from '../lib/playerUtils';
 
 interface SetlistRowProps {
@@ -18,8 +19,11 @@ interface SetlistRowProps {
   /** 0..1 playback progress for the current row, otherwise null. */
   progress: number | null;
   playCount?: number;
+  /** Offline download state for this track (mobile PWA button). */
+  offlineState?: OfflineDownloadState;
   onPlay: (setlist: Setlist) => void;
   onVisible: (setlist: Setlist) => void;
+  onToggleOffline?: (setlist: Setlist) => void;
 }
 
 export default function SetlistRow({
@@ -30,8 +34,10 @@ export default function SetlistRow({
   hasError,
   progress,
   playCount = 0,
+  offlineState,
   onPlay,
   onVisible,
+  onToggleOffline,
 }: SetlistRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
@@ -66,6 +72,16 @@ export default function SetlistRow({
     .filter(Boolean)
     .join(' · ');
 
+  const offlineStatus = offlineState?.status ?? 'idle';
+  const offlineProgress = offlineState?.progress ?? null;
+  const isDownloaded = offlineStatus === 'downloaded';
+  const isDownloading = offlineStatus === 'downloading';
+  const offlineLabel = isDownloading
+    ? `Downloading ${setlist.title} for offline listening${offlineProgress !== null ? `, ${offlineProgress}%` : ''}`
+    : isDownloaded
+      ? `Remove offline download of ${setlist.title}`
+      : `Download ${setlist.title} for offline listening`;
+
   return (
     <motion.div
       ref={rowRef}
@@ -74,14 +90,14 @@ export default function SetlistRow({
       animate={{ opacity: 1, y: 0 }}
       exit={reduceMotion ? undefined : { opacity: 0, y: 8 }}
       transition={{ duration: 0.2 }}
-      className="relative mb-2 last:mb-0"
+      className="relative mb-2 last:mb-0 flex items-center"
     >
       <button
         type="button"
         onClick={() => onPlay(setlist)}
         aria-pressed={isCurrent}
         aria-label={`${isCurrent && isPlaying ? 'Pause' : 'Play'} ${setlist.title}`}
-        className={`y2k-setlist-row group flex w-full items-center gap-4 px-4 py-3.5 rounded-xl text-left ${
+        className={`y2k-setlist-row group flex flex-1 min-w-0 items-center gap-4 px-4 py-3.5 rounded-xl text-left ${
           isCurrent ? 'y2k-setlist-row-current' : ''
         }`}
       >
@@ -121,6 +137,11 @@ export default function SetlistRow({
               This mix is unavailable — tap to try again
             </span>
           ) : null}
+          {offlineStatus === 'error' && offlineState?.error ? (
+            <span className="mt-1 block text-[11px] font-medium text-red-300">
+              {offlineState.error}
+            </span>
+          ) : null}
         </span>
 
         <span
@@ -135,6 +156,40 @@ export default function SetlistRow({
           )}
         </span>
       </button>
+
+      {onToggleOffline ? (
+        <button
+          type="button"
+          data-testid={`offline-download-${setlist.id}`}
+          data-state={offlineStatus}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleOffline(setlist);
+          }}
+          aria-pressed={isDownloaded}
+          aria-label={offlineLabel}
+          disabled={isDownloading}
+          className="y2k-offline-download md:hidden"
+        >
+          {isDownloading ? (
+            offlineProgress !== null ? (
+              <span className="text-[10px] font-bold leading-none" aria-hidden="true">
+                {offlineProgress}%
+              </span>
+            ) : (
+              <Loader2
+                className="w-5 h-5 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            )
+          ) : isDownloaded ? (
+            <Check className="w-5 h-5" strokeWidth={2.75} aria-hidden="true" />
+          ) : (
+            <Download className="w-5 h-5" aria-hidden="true" />
+          )}
+        </button>
+      ) : null}
+
       {progress !== null ? (
         <span
           aria-hidden="true"

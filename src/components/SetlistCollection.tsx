@@ -7,6 +7,7 @@ import { Play, Search } from 'lucide-react';
 import type { Setlist } from '../types';
 import SetlistRow from './SetlistRow';
 import { collectGenres, normalizeGenre } from '../lib/playerUtils';
+import type { OfflineDownloadState } from '../lib/offlineAudio';
 
 export type SortMode = 'default' | 'title' | 'duration' | 'bpm';
 
@@ -30,6 +31,8 @@ interface SetlistCollectionProps {
   onVisible: (setlist: Setlist) => void;
   onPlayAll: () => void;
   onResetFilters: () => void;
+  offlineStates: Record<string, OfflineDownloadState>;
+  onToggleOfflineDownload: (setlist: Setlist) => void;
 }
 
 export default function SetlistCollection({
@@ -52,6 +55,8 @@ export default function SetlistCollection({
   onVisible,
   onPlayAll,
   onResetFilters,
+  offlineStates,
+  onToggleOfflineDownload,
 }: SetlistCollectionProps) {
   const filtered = items.length !== totalCount;
   const genreOptions = collectGenres([tags]);
@@ -179,8 +184,10 @@ export default function SetlistCollection({
                     hasError={errorTrackId === setlist.id}
                     progress={currentId === setlist.id ? progress : null}
                     playCount={playCounts[setlist.id] ?? 0}
+                    offlineState={offlineStates[setlist.id]}
                     onPlay={onPlay}
                     onVisible={onVisible}
+                    onToggleOffline={onToggleOfflineDownload}
                   />
                 ))}
               </AnimatePresence>
