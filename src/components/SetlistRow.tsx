@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Clock, Pause, Play } from 'lucide-react';
 import type { Setlist } from '../types';
+import { normalizeGenres } from '../lib/playerUtils';
 
 interface SetlistRowProps {
   setlist: Setlist;
@@ -60,7 +61,7 @@ export default function SetlistRow({
   const meta = [
     setlist.bpm ? `${setlist.bpm} BPM` : null,
     setlist.year ? String(setlist.year) : null,
-    playCount > 0 ? `Diputar ${playCount}x` : null,
+    playCount > 0 ? `Played ${playCount}x` : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -79,13 +80,13 @@ export default function SetlistRow({
         type="button"
         onClick={() => onPlay(setlist)}
         aria-pressed={isCurrent}
-        aria-label={`${isCurrent && isPlaying ? 'Jeda' : 'Putar'} ${setlist.title}`}
-        className={`y2k-setlist-row group flex w-full items-center gap-4 p-3 rounded-md text-left ${
+        aria-label={`${isCurrent && isPlaying ? 'Pause' : 'Play'} ${setlist.title}`}
+        className={`y2k-setlist-row group flex w-full items-center gap-4 px-4 py-3.5 rounded-xl text-left ${
           isCurrent ? 'y2k-setlist-row-current' : ''
         }`}
       >
         <span
-          className="y2k-setlist-icon w-10 h-10 flex items-center justify-center relative shrink-0"
+          className="y2k-setlist-icon w-11 h-11 flex items-center justify-center relative shrink-0"
           aria-hidden="true"
         >
           <span className="absolute inset-0 bg-gradient-to-br from-neon-purple to-neon-cyan rounded opacity-20 group-hover:opacity-30" />
@@ -112,12 +113,12 @@ export default function SetlistRow({
             {setlist.title}
           </span>
           <span className="y2k-setlist-tags mt-0.5 block truncate">
-            {setlist.tags.join(' / ')}
+            {normalizeGenres(setlist.tags).join(' / ')}
             {meta ? ` · ${meta}` : ''}
           </span>
           {hasError ? (
             <span className="mt-1 block text-[11px] font-medium text-red-300">
-              Mix ini sedang tidak tersedia — ketuk untuk coba lagi
+              This mix is unavailable — tap to try again
             </span>
           ) : null}
         </span>

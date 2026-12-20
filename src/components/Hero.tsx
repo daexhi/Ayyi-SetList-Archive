@@ -5,7 +5,8 @@
 import { useRef, type MouseEvent } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Pause, Play } from 'lucide-react';
-import type { Setlist, VisualizerMode } from '../types';
+import type { Setlist } from '../types';
+import { normalizeGenres } from '../lib/playerUtils';
 import Visualizer from './Visualizer';
 
 interface HeroProps {
@@ -15,8 +16,6 @@ interface HeroProps {
   hasError: boolean;
   durationLabel: string;
   analyser: AnalyserNode | null;
-  visualizerMode: VisualizerMode;
-  accentColor: string;
   onToggle: () => void;
   onRetry: () => void;
 }
@@ -28,8 +27,6 @@ export default function Hero({
   hasError,
   durationLabel,
   analyser,
-  visualizerMode,
-  accentColor,
   onToggle,
   onRetry,
 }: HeroProps) {
@@ -50,11 +47,12 @@ export default function Hero({
     if (tiltRef.current) tiltRef.current.style.transform = '';
   };
 
-  const pill = isBuffering ? 'Memuat…' : isPlaying ? 'Sedang diputar' : 'Siap diputar';
+  const pill = isBuffering ? 'Loading…' : isPlaying ? 'Now playing' : 'Ready to play';
+  const genreLabel = normalizeGenres(setlist.tags).join(' / ');
   const meta = [
     durationLabel,
     setlist.bpm ? `${setlist.bpm} BPM` : null,
-    setlist.year ? `Tahun ${setlist.year}` : null,
+    setlist.year ? String(setlist.year) : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -83,12 +81,12 @@ export default function Hero({
           </motion.h1>
         </AnimatePresence>
         <p className="text-zinc-300 text-base md:text-lg mb-4 md:mb-6 max-w-md leading-relaxed">
-          Jelajahi soundscape imersif pilihan Ayyi — pilih mix lain dari daftar di bawah untuk
-          mengganti yang sedang tampil di sini.
+          Explore Ayyi's immersive soundscape — pick another mix from the list below to replace the
+          one shown here.
         </p>
         {meta ? (
           <p className="font-mono text-[12px] uppercase tracking-widest text-zinc-400 mb-8">
-            {meta} — {setlist.tags.join(' / ')}
+            {meta} — {genreLabel}
           </p>
         ) : null}
 
@@ -97,9 +95,9 @@ export default function Hero({
             role="alert"
             className="mb-6 max-w-md rounded-xl border border-red-400/40 bg-red-500/10 p-4 text-sm text-red-100"
           >
-            <p className="font-semibold mb-1">Mix ini sedang tidak tersedia</p>
+            <p className="font-semibold mb-1">This mix is unavailable</p>
             <p className="text-red-200/90 mb-3">
-              Audio gagal dimuat atau diputar. Coba lagi, atau dengarkan Ayyi di platform lain.
+              Audio failed to load or play. Try again, or listen to Ayyi on other platforms.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <button
@@ -107,7 +105,7 @@ export default function Hero({
                 onClick={onRetry}
                 className="chrome-button px-4 py-1.5 rounded-full text-sm font-bold"
               >
-                Coba lagi
+                Try again
               </button>
               <a
                 href="https://soundcloud.com/daexhi"
@@ -134,18 +132,18 @@ export default function Hero({
             type="button"
             onClick={onToggle}
             whileTap={reduceMotion ? undefined : { scale: 0.94 }}
-            aria-label={isPlaying ? `Jeda ${setlist.title}` : `Putar ${setlist.title}`}
+            aria-label={isPlaying ? `Pause ${setlist.title}` : `Play ${setlist.title}`}
             className="chrome-button group flex items-center gap-3 px-6 md:px-8 py-3 md:py-4 font-bold rounded-full transition-transform hover:scale-105"
           >
             {isPlaying ? (
               <>
                 <Pause className="w-5 h-5 fill-current" aria-hidden="true" />
-                JEDA MIX
+                PAUSE MIX
               </>
             ) : (
               <>
                 <Play className="w-5 h-5 fill-current" aria-hidden="true" />
-                PUTAR MIX
+                PLAY MIX
               </>
             )}
           </motion.button>
@@ -153,7 +151,7 @@ export default function Hero({
             href="#collection"
             className="text-sm font-medium text-zinc-300 hover:text-white transition-colors border-b border-zinc-700 pb-1"
           >
-            Lihat semua mix
+            View all mixes
           </a>
         </div>
       </motion.div>
@@ -172,12 +170,7 @@ export default function Hero({
           style={{ transition: 'transform 200ms ease-out' }}
         >
           <div className="absolute inset-0 bg-gradient-to-t from-dark-surface via-transparent to-transparent opacity-80 z-10 pointer-events-none" />
-          <Visualizer
-            analyser={analyser}
-            isActive={isPlaying}
-            mode={visualizerMode}
-            accent={accentColor}
-          />
+          <Visualizer analyser={analyser} isActive={isPlaying} />
         </div>
 
         <div className="relative z-10 pointer-events-none">
@@ -197,7 +190,7 @@ export default function Hero({
           </div>
           <h2 className="text-2xl font-bold text-white">{setlist.title}</h2>
           <p className="inline-block max-w-full mt-2 text-zinc-200 font-mono text-[11px] sm:text-sm uppercase tracking-wider bg-black/60 px-3 py-1 rounded break-words">
-            {durationLabel} — {setlist.tags.join(' / ')}
+            {durationLabel} — {genreLabel}
           </p>
         </div>
       </motion.div>

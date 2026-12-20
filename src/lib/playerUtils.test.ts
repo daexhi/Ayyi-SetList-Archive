@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   clampSeek,
+  collectGenres,
   formatTime,
   nextIndex,
+  normalizeGenre,
+  normalizeGenres,
   parseTrackHash,
   prevIndex,
   shuffleIndex,
   smoothValue,
   buildTrackHash,
 } from './playerUtils';
-import { setlistSchema } from '../data/setlists';
+import { setlistSchema, validatedSetlists } from '../data/setlists';
 
 describe('formatTime', () => {
   it('formats minutes and seconds', () => {
@@ -88,5 +91,65 @@ describe('setlist schema', () => {
         bpm: 140,
       }).id,
     ).toBe('ok-mix');
+  });
+});
+
+describe('genre normalization', () => {
+  it('uppercases a label and trims whitespace', () => {
+    expect(normalizeGenre('Rawstyle')).toBe('RAWSTYLE');
+    expect(normalizeGenre('  Techno  ')).toBe('TECHNO');
+  });
+  it('normalizes every label around the "/" separator', () => {
+    expect(normalizeGenre('Bassline Bounce/Bolha')).toBe('BASSLINE BOUNCE / BOLHA');
+    expect(normalizeGenre('Bassline Bounce / Bolha')).toBe('BASSLINE BOUNCE / BOLHA');
+  });
+  it('de-duplicates case-insensitively within one list', () => {
+    expect(normalizeGenres(['Rawstyle', 'RAWSTYLE', ' rawstyle ', 'Techno'])).toEqual([
+      'RAWSTYLE',
+      'TECHNO',
+    ]);
+  });
+  it('keeps genuinely different labels distinct (BASSLINE vs BASSLINE BOUNCE)', () => {
+    expect(normalizeGenres(['Bassline', 'Bassline Bounce'])).toEqual([
+      'BASSLINE',
+      'BASSLINE BOUNCE',
+    ]);
+  });
+  it('collects sorted canonical options across lists', () => {
+    expect(collectGenres([['Rawstyle'], ['RAWSTYLE', 'Bassline'], ['Bassline Bounce']])).toEqual([
+      'BASSLINE',
+      'BASSLINE BOUNCE',
+      'RAWSTYLE',
+    ]);
+  });
+  it('the shipped data yields one canonical chip set (RAWSTYLE once)', () => {
+    const chips = collectGenres(validatedSetlists.map((item) => item.tags));
+    expect(chips).toEqual([
+      'BASSLINE',
+      'BASSLINE BOUNCE',
+      'BIG ROOM',
+      'BOLHA',
+      'HARD DANCE',
+      'HARD TECHNO',
+      'HARDCORE',
+      'HIPDUT',
+      'INDOBOUNCE',
+      'INDUSTRIAL TECHNO',
+      'OLDSKOOL',
+      'RAWSTYLE',
+      'TECHNO',
+    ]);
+    for (const item of validatedSetlists) {
+      expect(item.tags).toEqual(normalizeGenres(item.tags));
+    }
+  });
+  it('the schema normalizes and de-duplicates tags on parse', () => {
+    const parsed = setlistSchema.parse({
+      id: 'genre-mix',
+      title: 'Genre Mix',
+      audioUrl: 'https://example.com/a.mp3',
+      tags: ['Rawstyle', 'RAWSTYLE', ' techno '],
+    });
+    expect(parsed.tags).toEqual(['RAWSTYLE', 'TECHNO']);
   });
 });

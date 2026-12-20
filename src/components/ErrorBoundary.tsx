@@ -28,17 +28,17 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
       return (
         <main className="min-h-screen bg-dark-surface text-white grid place-items-center px-6">
           <div className="glass-morphism rounded-2xl p-8 max-w-md text-center">
-            <h1 className="text-xl font-bold mb-3">Ada yang tidak beres</h1>
+            <h1 className="text-xl font-bold mb-3">Something went wrong</h1>
             <p className="text-zinc-300 text-sm mb-6">
-              Halaman arsip gagal dimuat. Coba muat ulang — daftar mix dan posisi dengar terakhir
-              tersimpan di perangkat ini.
+              The archive page failed to load. Reload — your mix list and last listening position
+              are saved on this device.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
               className="chrome-button px-6 py-2 rounded-full font-bold text-sm"
             >
-              Muat ulang
+              Reload
             </button>
           </div>
         </main>

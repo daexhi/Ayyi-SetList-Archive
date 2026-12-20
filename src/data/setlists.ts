@@ -4,16 +4,25 @@
  */
 import { z } from 'zod';
 import type { Setlist } from '../types';
+import { normalizeGenre, normalizeGenres } from '../lib/playerUtils';
 
 export const setlistSchema = z.object({
-  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'id harus slug huruf kecil'),
+  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'id must be a lowercase slug'),
   title: z.string().min(1),
   duration: z
     .string()
     .regex(/^\d+:\d{2}$/)
     .optional(),
   audioUrl: z.string().url(),
-  tags: z.array(z.string().min(1)).min(1),
+  tags: z
+    .array(
+      z
+        .string()
+        .transform((tag) => normalizeGenre(tag))
+        .pipe(z.string().min(1)),
+    )
+    .min(1)
+    .transform((tags) => normalizeGenres(tags)),
   bpm: z.number().int().min(40).max(400).optional(),
   year: z.number().int().min(2000).max(2100).optional(),
   notes: z.string().optional(),
@@ -67,7 +76,7 @@ export const SETLISTS: Setlist[] = [
     title: 'IndoBounce Mix Set 2',
     audioUrl:
       'https://dl.dropboxusercontent.com/scl/fi/jzejtd2ftc292fa1rkynh/IndoBounce-Mix-Set-2.MP3?rlkey=62vtqwy6pv95i8wdfwot18b40&st=8zydo034',
-    tags: ['IndoBounce', 'Bassline'],
+    tags: ['INDOBOUNCE', 'BASSLINE'],
   },
   {
     id: 'featured',
@@ -75,7 +84,7 @@ export const SETLISTS: Setlist[] = [
     duration: '24:15',
     audioUrl:
       'https://dl.dropboxusercontent.com/scl/fi/gi9qf0xxstknhqp0qcg6g/hardcore_rawstyle_mix.MP3?rlkey=osd62cqf4gmuv6vcka8pbf754&st=rulxqy4d',
-    tags: ['Hardcore', 'Rawstyle'],
+    tags: ['HARDCORE', 'RAWSTYLE'],
     bpm: 160,
   },
   {
@@ -84,7 +93,7 @@ export const SETLISTS: Setlist[] = [
     duration: '39:48',
     audioUrl:
       'https://dl.dropboxusercontent.com/scl/fi/wu8kn07wqf83diornavma/Fest-Mix-_-Closing-Party-of-2024-_-Big-Room-x-Techno-x-Oldskool-Ayyi-SoundLoadMate.com.mp3?rlkey=cpusm4q0zuak5b93txdumosud&st=e2d9t1i9',
-    tags: ['Big Room', 'Techno', 'Oldskool'],
+    tags: ['BIG ROOM', 'TECHNO', 'OLDSKOOL'],
     bpm: 128,
     year: 2024,
   },
@@ -94,7 +103,7 @@ export const SETLISTS: Setlist[] = [
     duration: '28:12',
     audioUrl:
       'https://dl.dropboxusercontent.com/scl/fi/cxt495g9lko4oponme73m/IndoBounce-x-Big-Room-Party-Mix-Ayyi.mp3?rlkey=ggd4x5oeknwph9oa6yzaphxjk&st=wvl9ilis',
-    tags: ['IndoBounce', 'Big Room', 'Hard Dance'],
+    tags: ['INDOBOUNCE', 'BIG ROOM', 'HARD DANCE'],
     bpm: 130,
   },
 ];

@@ -5,31 +5,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Music2, X } from 'lucide-react';
 import Hero from './components/Hero';
-import DetailPanel from './components/DetailPanel';
 import SetlistCollection, { type SortMode } from './components/SetlistCollection';
 import PlayerBar from './components/PlayerBar';
 import Visualizer from './components/Visualizer';
 import { validatedSetlists, getSetlistById } from './data/setlists';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
-import type { AccentTheme, Setlist, VisualizerMode } from './types';
-import { buildTrackHash, formatTime, parseTrackHash, smoothValue } from './lib/playerUtils';
-
-const ACCENT_COLORS: Record<AccentTheme, string> = {
-  cyan: '#00f2ff',
-  violet: '#bc13fe',
-  pink: '#ff00ff',
-};
-
-function readPref<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
-  try {
-    const value = window.localStorage.getItem(key);
-    return value !== null && (allowed as readonly string[]).includes(value)
-      ? (value as T)
-      : fallback;
-  } catch {
-    return fallback;
-  }
-}
+import type { Setlist } from './types';
+import {
+  buildTrackHash,
+  collectGenres,
+  formatTime,
+  normalizeGenre,
+  parseTrackHash,
+  smoothValue,
+} from './lib/playerUtils';
 
 function parseDurationLabel(label: string | undefined): number {
   if (!label) return Number.POSITIVE_INFINITY;
@@ -46,38 +35,14 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState('all');
   const [sort, setSort] = useState<SortMode>('default');
-  const [accent, setAccent] = useState<AccentTheme>(() =>
-    readPref('ayyi:accent', ['cyan', 'violet', 'pink'] as const, 'cyan'),
-  );
-  const [visualizerMode, setVisualizerMode] = useState<VisualizerMode>(() =>
-    readPref('ayyi:visualizerMode', ['bars', 'waveform', 'radial'] as const, 'bars'),
-  );
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('ayyi:accent', accent);
-    } catch {
-      /* ignore */
-    }
-  }, [accent]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('ayyi:visualizerMode', visualizerMode);
-    } catch {
-      /* ignore */
-    }
-  }, [visualizerMode]);
-
-  const allTags = useMemo(
-    () => Array.from(new Set(validatedSetlists.flatMap((item) => item.tags))).sort(),
-    [],
-  );
+  const allTags = useMemo(() => collectGenres(validatedSetlists.map((item) => item.tags)), []);
 
   const visibleSetlists = useMemo(() => {
     const query = search.trim().toLowerCase();
     const filtered = validatedSetlists.filter((item) => {
-      const matchesTag = selectedTag === 'all' || item.tags.includes(selectedTag);
+      const wantedGenre = selectedTag === 'all' ? 'all' : normalizeGenre(selectedTag);
+      const matchesTag =
+        selectedTag === 'all' || item.tags.some((tag) => normalizeGenre(tag) === wantedGenre);
       const matchesSearch =
         query === '' ||
         item.title.toLowerCase().includes(query) ||
@@ -185,38 +150,35 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [togglePlay, skipBy, setVolume, player.volume, playNext, playPrevious]);
 
-  // 3D chrome orbit word (7 layers); pauses while the tab is hidden.
+  // 3D chrome orbit word: 16-layer extrusion with a gentle sway — it never tumbles
+  // edge-on, so the letters keep their natural proportions; pauses while the tab is hidden.
   useEffect(() => {
     const word = orbitRef.current;
     if (!word) return;
-    const origin = { x: 0, y: 0, z: 0, scale: 0.92 };
-    const transformAt = (point: typeof origin, rotateX: number, rotateY: number) =>
-      `translate3d(calc(-50% + ${point.x}vw), calc(-50% + ${point.y}vh), ${point.z}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(${point.scale})`;
-    word.style.transform = transformAt(origin, 0, 0);
+    const transformAt = (
+      x: number,
+      y: number,
+      z: number,
+      rotateX: number,
+      rotateY: number,
+      scale: number,
+    ) =>
+      `translate3d(calc(-50% + ${x}vw), calc(-50% + ${y}vh), ${z}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(${scale})`;
+    word.style.transform = transformAt(0, 0, 0, -3, -16, 1);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-    const randomPoint = () => ({
-      x: (Math.random() - 0.5) * (window.innerWidth < 640 ? 24 : 64),
-      y: (Math.random() - 0.5) * (window.innerHeight < 640 ? 34 : 52),
-      z: Math.round((Math.random() - 0.5) * (window.innerWidth < 640 ? 180 : 360)),
-      scale: 0.82 + Math.random() * 0.26,
-    });
-
-    const frames: Keyframe[] = [{ transform: transformAt(origin, 0, 0), offset: 0 }];
-    const directionX = Math.random() < 0.5 ? -1 : 1;
-    const directionY = Math.random() < 0.5 ? -1 : 1;
-    let rotateX = 0;
-    let rotateY = 0;
-    for (let segment = 1; segment <= 16; segment += 1) {
-      rotateX += directionX * 90;
-      rotateY += directionY * 90;
-      const point = segment % 4 === 0 ? (segment === 16 ? origin : randomPoint()) : randomPoint();
-      frames.push({ transform: transformAt(point, rotateX, rotateY), offset: segment / 16 });
-    }
+    const drift = window.innerWidth < 640 ? 5 : 2.5;
+    const frames: Keyframe[] = [
+      { transform: transformAt(0, 0, 0, -3, -16, 1), offset: 0 },
+      { transform: transformAt(-drift, 1.5, 30, 2, -6, 1.01), offset: 0.25 },
+      { transform: transformAt(drift * 0.4, -2, 10, 4, 8, 0.99), offset: 0.5 },
+      { transform: transformAt(drift, 1, 40, -2, 17, 1.02), offset: 0.75 },
+      { transform: transformAt(0, 0, 0, -3, -16, 1), offset: 1 },
+    ];
     const animation = word.animate(frames, {
-      duration: 96000,
+      duration: 28000,
       iterations: Infinity,
-      easing: 'linear',
+      easing: 'ease-in-out',
     });
     const onVisibility = () => {
       if (document.hidden) animation.pause();
@@ -257,20 +219,6 @@ export default function App() {
     return () => cancelAnimationFrame(raf);
   }, [player.isPlaying, analyser]);
 
-  const handleShare = async (): Promise<boolean> => {
-    const url = `${window.location.origin}${window.location.pathname}${buildTrackHash(currentSetlist.id)}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: currentSetlist.title, url });
-        return true;
-      }
-      await navigator.clipboard.writeText(url);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
   const handlePlayAll = () => {
     const first = visibleSetlists[0];
     if (first) void playTrack(first);
@@ -279,49 +227,48 @@ export default function App() {
   return (
     <div
       ref={mainRef}
-      data-accent={accent}
       className="min-h-screen bg-dark-surface font-sans selection:bg-neon-cyan/30 overflow-x-hidden"
     >
       <div className="sr-only" role="status" aria-live="polite">
         {player.isPlaying
-          ? `Sedang memutar ${currentSetlist.title}`
-          : `Mix terpilih: ${currentSetlist.title}`}
+          ? `Now playing ${currentSetlist.title}`
+          : `Selected mix: ${currentSetlist.title}`}
       </div>
 
       <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
-        <Visualizer
-          analyser={analyser}
-          isActive={player.isPlaying}
-          isBlurred
-          mode={visualizerMode}
-          accent={ACCENT_COLORS[accent]}
-        />
+        <Visualizer analyser={analyser} isActive={player.isPlaying} isBlurred />
       </div>
 
       <div className="y2k-orbit-stage" aria-hidden="true">
         <span ref={orbitRef} className="y2k-orbit-word">
-          {Array.from({ length: 7 }, (_, index) => (
-            <span
-              key={index}
-              className={index === 6 ? 'y2k-orbit-face' : 'y2k-orbit-depth'}
-              style={{ transform: `translateZ(${(index - 6) * 2}px)` }}
-            >
-              AYYI
-            </span>
-          ))}
+          {Array.from({ length: 16 }, (_, index) => {
+            const isFace = index === 15;
+            return (
+              <span
+                key={index}
+                className={isFace ? 'y2k-orbit-face' : 'y2k-orbit-depth'}
+                style={{
+                  transform: `translateZ(${isFace ? 0 : (index - 15) * 4}px)`,
+                  opacity: isFace ? undefined : 0.5 + (index / 15) * 0.45,
+                }}
+              >
+                AYYI
+              </span>
+            );
+          })}
         </span>
       </div>
 
       <nav
         className="relative z-20 px-4 md:px-8 py-6 flex justify-between items-center max-w-7xl mx-auto"
-        aria-label="Navigasi utama"
+        aria-label="Main navigation"
       >
         <div className="flex items-center gap-2">
           <img src="/favicon.svg" alt="" className="w-12 h-12 shrink-0" aria-hidden="true" />
           <div>
             <span className="chrome-sheen text-xl font-bold tracking-tight">AYYI</span>
             <span className="block text-[11px] font-mono text-neon-cyan uppercase tracking-widest">
-              Wadah Gabut Aja Sich
+              Just For Fun
             </span>
           </div>
         </div>
@@ -345,18 +292,8 @@ export default function App() {
           hasError={player.error?.trackId === currentSetlist.id}
           durationLabel={currentDurationLabel}
           analyser={analyser}
-          visualizerMode={visualizerMode}
-          accentColor={ACCENT_COLORS[accent]}
           onToggle={() => void togglePlay()}
           onRetry={() => void retryCurrent()}
-        />
-
-        <DetailPanel
-          setlist={currentSetlist}
-          durationLabel={currentDurationLabel}
-          playCount={playCounts[currentSetlist.id] ?? 0}
-          isPlaying={player.isPlaying}
-          onToggle={() => void togglePlay()}
         />
 
         <SetlistCollection
@@ -385,52 +322,63 @@ export default function App() {
           }}
         />
 
-        <footer className="pt-12 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-8">
-          <div className="flex items-center gap-4 text-zinc-400 text-sm">
-            <Music2 className="w-4 h-4" aria-hidden="true" />
-            <span>© {new Date().getFullYear()} AYYI SETLIST ARCHIVE</span>
-          </div>
-          <div className="grid grid-cols-2 md:flex gap-x-8 gap-y-4 md:gap-8 text-center md:text-left">
-            <a
-              href="https://www.roblox.com/users/2600442975/profile"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-zinc-400 hover:text-neon-cyan transition-colors text-sm uppercase font-mono tracking-widest"
-            >
-              Roblox
-            </a>
-            <a
-              href="https://discordapp.com/users/1385949667359068268"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-zinc-400 hover:text-neon-cyan transition-colors text-sm uppercase font-mono tracking-widest"
-            >
-              Discord
-            </a>
-            <a
-              href="https://soundcloud.com/daexhi"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-zinc-400 hover:text-neon-cyan transition-colors text-sm uppercase font-mono tracking-widest"
-            >
-              SoundCloud
-            </a>
-            <a
-              href="https://www.mixcloud.com/daexhi/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-zinc-400 hover:text-neon-cyan transition-colors text-sm uppercase font-mono tracking-widest"
-            >
-              Mixcloud
-            </a>
+        <footer className="y2k-footer">
+          <div className="y2k-footer-inner">
+            <div className="y2k-footer-brand">
+              <span className="y2k-footer-tile" aria-hidden="true">
+                <Music2 className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+              </span>
+              <span>
+                <span className="chrome-sheen y2k-footer-wordmark">AYYI SETLIST ARCHIVE</span>
+                <span className="y2k-footer-copy">
+                  © {new Date().getFullYear()} AYYI SETLIST ARCHIVE
+                </span>
+              </span>
+            </div>
+            <nav aria-label="Ayyi on other platforms" className="y2k-footer-links">
+              <a
+                href="https://www.roblox.com/users/2600442975/profile"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Ayyi on Roblox"
+                className="y2k-footer-link"
+              >
+                Roblox
+              </a>
+              <a
+                href="https://discordapp.com/users/1385949667359068268"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Ayyi on Discord"
+                className="y2k-footer-link"
+              >
+                Discord
+              </a>
+              <a
+                href="https://soundcloud.com/daexhi"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Ayyi on SoundCloud"
+                className="y2k-footer-link"
+              >
+                SoundCloud
+              </a>
+              <a
+                href="https://www.mixcloud.com/daexhi/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Ayyi on Mixcloud"
+                className="y2k-footer-link"
+              >
+                Mixcloud
+              </a>
+            </nav>
           </div>
         </footer>
       </main>
 
       <PlayerBar
         player={player}
-        accent={accent}
-        visualizerMode={visualizerMode}
         onToggle={() => void togglePlay()}
         onNext={playNext}
         onPrevious={playPrevious}
@@ -440,9 +388,6 @@ export default function App() {
         onToggleMute={toggleMute}
         onToggleShuffle={toggleShuffle}
         onCycleRepeat={cycleRepeat}
-        onAccent={setAccent}
-        onVisualizerMode={setVisualizerMode}
-        onShare={handleShare}
       />
 
       {resumePrompt ? (
@@ -451,19 +396,19 @@ export default function App() {
           className="fixed left-1/2 -translate-x-1/2 bottom-40 md:bottom-36 z-[60] glass-morphism rounded-full pl-5 pr-2 py-2 flex items-center gap-3 shadow-2xl max-w-[92vw]"
         >
           <span className="text-[13px] text-zinc-100 truncate">
-            Lanjutkan dari menit {formatTime(resumePrompt.position)}?
+            Resume from {formatTime(resumePrompt.position)}?
           </span>
           <button
             type="button"
             onClick={confirmResume}
             className="chrome-button px-4 py-1.5 rounded-full text-[13px] font-bold shrink-0"
           >
-            Lanjutkan
+            Resume
           </button>
           <button
             type="button"
             onClick={dismissResume}
-            aria-label="Acuhkan tawaran lanjutkan"
+            aria-label="Dismiss resume offer"
             className="shrink-0 rounded-full p-1.5 text-zinc-300 hover:text-white"
           >
             <X className="w-4 h-4" aria-hidden="true" />

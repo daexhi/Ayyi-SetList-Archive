@@ -220,7 +220,7 @@ export function useAudioPlayer(
         setPlayCounts((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
       } catch {
         setIsPlaying(false);
-        setError({ trackId: id, message: 'Audio gagal diputar.' });
+        setError({ trackId: id, message: 'Audio failed to play.' });
       } finally {
         setIsBuffering(false);
       }
@@ -432,7 +432,7 @@ export function useAudioPlayer(
       if (!audio.getAttribute('src') && !audio.currentSrc) return;
       setIsPlaying(false);
       setIsBuffering(false);
-      setError({ trackId: currentIdRef.current, message: 'Audio gagal dimuat.' });
+      setError({ trackId: currentIdRef.current, message: 'Audio failed to load.' });
     };
     const onWaiting = () => setIsBuffering(true);
     const onPlaying = () => {

@@ -56,3 +56,38 @@ export function buildTrackHash(id: string): string {
 export function smoothValue(previous: number, target: number, factor = 0.25): number {
   return previous + (target - previous) * factor;
 }
+
+/** Canonical genre label: trimmed, uppercase, "/" separator normalized to " / ". */
+export function normalizeGenre(tag: string): string {
+  return tag
+    .split('/')
+    .map((part) => part.trim().toUpperCase())
+    .filter(Boolean)
+    .join(' / ');
+}
+
+/** Normalize a tag list and de-duplicate case-insensitively, keeping first-seen order. */
+export function normalizeGenres(tags: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const tag of tags) {
+    const normalized = normalizeGenre(tag);
+    const key = normalized.toLowerCase();
+    if (normalized && !seen.has(key)) {
+      seen.add(key);
+      result.push(normalized);
+    }
+  }
+  return result;
+}
+
+/** Collect canonical genre options across tag lists: normalized, deduped, sorted. */
+export function collectGenres(tagLists: Iterable<readonly string[]>): string[] {
+  const byKey = new Map<string, string>();
+  for (const tags of tagLists) {
+    for (const normalized of normalizeGenres(tags)) {
+      byKey.set(normalized.toLowerCase(), normalized);
+    }
+  }
+  return [...byKey.values()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}

@@ -5,22 +5,22 @@ A neon Y2K-style archive of DJ Ayyi's mixes, with an in-page audio player and li
 ## Features
 
 - Eight curated setlists: hard techno, rawstyle / hard techno, hipdut, IndoBounce, big room, and fest mixes.
-- Player bar always visible: play/pause, previous/next, skip ±10s, seek, volume + mute (including mobile), shuffle, and repeat off/all/one.
-- Hero always reflects the selected track (title, BPM, year, tags, duration) with a Play/Pause button for that track and a "Lihat semua mix" scroll CTA.
-- Collection: search by title/tag, genre tag filter chips, sort by archive order / title / duration / BPM, result count, "Putar semua hasil", and an empty state with reset.
+- Player bar always visible: on desktop a single row (track info left, transport + prominent seek in the centre, volume + mute right); on mobile it stacks track info, the same transport row, then seek. Transport order — shuffle, previous, skip −10s, play/pause, skip +10s, next, repeat off/all/one — with larger, thicker-stroke icons, readable "10" labels, and active states shown with a ring, a dot, and `aria-pressed` (not colour alone). Volume + mute are included on mobile in an expandable panel.
+- Hero always reflects the selected track (title, BPM, year, tags, duration) with a Play/Pause button for that track and a "View all mixes" scroll CTA. The whole UI (text and aria-labels, `lang="en"`) is in English.
+- Collection panel with a rotating neon border (a cyan-to-violet conic trail travelling around the frame; disabled under reduced motion).
+- Collection: search by title/tag, genre tag filter chips (canonical uppercase, de-duplicated case-insensitively — e.g. `Rawstyle` and `RAWSTYLE` collapse to one `RAWSTYLE` chip, while `BASSLINE` and `BASSLINE BOUNCE` stay distinct), sort by archive order / title / duration / BPM, result count, "Play all results", and an empty state with reset.
 - Tap a row to play; the active row shows an equalizer icon, progress, and playing state. Next/prev and autoplay follow the currently visible (filtered) order.
-- Detail panel per mix: notes, facts (duration / BPM / year / plays on this device), and tracklist chapters when available.
-- Deep links per track via `#track=<id>` (loads ready to play, no forced autoplay) plus a share button (Web Share API with clipboard fallback).
-- Resume prompt ("Lanjutkan dari menit terakhir?") via a toast; last track, position, and volume persist in localStorage.
+- Footer: gradient divider line, chrome wordmark with a dynamic copyright year, and platform links (Roblox, Discord, SoundCloud, Mixcloud) with neon hover glow/underline and clear `:focus-visible` rings.
+- Deep links per track via `#track=<id>` (loads ready to play, no forced autoplay).
+- Resume prompt ("Resume from …?") via a toast; last track, position, and volume persist in localStorage.
 - Lightweight per-mix play counts stored locally on this device.
 - Keyboard shortcuts: Space (play/pause), ←/→ (seek ±10s), ↑/↓ (volume), N (next), P (previous). Ignored while typing in inputs.
 - Media Session API integration for lock-screen / headphone controls.
-- Accent theme picker (cyan / violet / pink) and visualizer mode picker (bars / waveform / radial), both persisted.
 - PWA: web app manifest + service worker (app-shell cache; audio range requests pass through to the network so seeking still works).
 - Open Graph / Twitter cards and JSON-LD `MusicPlaylist` metadata in `index.html`.
-- Error boundary with a recoverable fallback; audio load/play failures show "Mix ini sedang tidak tersedia" with retry and SoundCloud/Mixcloud links.
+- Error boundary with a recoverable fallback; audio load/play failures show "This mix is unavailable" with retry and SoundCloud/Mixcloud links.
 - Accessibility: semantic `<button>` rows with `aria-pressed`, one `<h1>`, labelled sliders, `aria-hidden` decorative canvas, `aria-live` track announcements, visible `:focus-visible` rings, WCAG-AA-oriented small-text contrast, and full `prefers-reduced-motion` coverage (entrance, spin/pulse, equalizer bars, shimmer, orbit, and the visualizer loop).
-- Performance: visualizer RAF stops when paused, DPR capped at 2, cached gradients, capped bar counts, shadow blur disabled on small screens, lighter mobile blur/backdrop, 7-layer orbit typography paused when the tab is hidden, fonts via preconnect + `display=swap` with reduced weights, `preload="none"` on the main audio element, and durations probed lazily (IntersectionObserver) instead of preloading all files.
+- Performance: visualizer bars decay smoothly to the baseline over ~1s when paused and only then does the RAF loop stop (instant settle under reduced motion), DPR capped at 2, cached gradients, capped bar counts, no `shadowBlur` (a beat-driven halo glow replaces it), lighter mobile blur/backdrop, beat-reactive neon glow on the bars (a weighted bass-bin envelope maps monotonically to halo/tip brightness — stronger kick, brighter glow; clamped so it never blows out; bars use fast-attack/slow-release smoothing and a log frequency mapping with a bar count derived from the live canvas width, so bars fill the panel edge-to-edge and dance to the kick; glow decays with the bars on pause and is off under reduced motion), 16-layer deep-extrusion orbit typography with a gentle sway (no edge-on tumble, so letters keep their natural proportions) paused when the tab is hidden, fonts via preconnect + `display=swap` with reduced weights, `preload="none"` on the main audio element, and durations probed lazily (IntersectionObserver) instead of preloading all files.
 
 ## Run locally
 
@@ -56,12 +56,11 @@ Format code with `npx prettier --write .` before committing; `npm run lint` enfo
 - `src/components/Hero.tsx` — hero for the selected track.
 - `src/components/SetlistCollection.tsx` — search, filters, sort, and the row list.
 - `src/components/SetlistRow.tsx` — individual setlist row (`<button>`).
-- `src/components/DetailPanel.tsx` — per-mix detail panel.
-- `src/components/PlayerBar.tsx` — transport, seek/volume, shuffle/repeat, visualizer mode, accent, and share controls (compact mobile layout with an expandable panel).
-- `src/components/Visualizer.tsx` — canvas visualizer (bars / waveform / radial).
+- `src/components/PlayerBar.tsx` — desktop row (track info, transport + seek centre, volume right) that stacks on mobile, with an expandable volume panel.
+- `src/components/Visualizer.tsx` — canvas bars visualizer (fixed cyan accent, beat-reactive neon glow driven by the bass envelope).
 - `src/components/ErrorBoundary.tsx` — app-level error boundary.
 - `src/lib/playerUtils.ts` (+ `.test.ts`) — pure player helpers and their tests.
-- `src/types.ts` — shared types (`Setlist`, `PlayerState`, `VisualizerMode`, `AccentTheme`).
+- `src/types.ts` — shared types (`Setlist`, `PlayerState`).
 - `src/index.css` — Y2K/chrome/neon styling (single `.neon-glow` and `.transport-skip` definitions).
 - `public/manifest.webmanifest`, `public/sw.js` — PWA manifest and service worker.
 - `vercel.json` — security headers (CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).

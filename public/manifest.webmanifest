@@ -1,7 +1,7 @@
 {
   "name": "Ayyi SetList Archive",
   "short_name": "Ayyi",
-  "description": "Arsip setlist DJ Ayyi dengan pemutar audio dan visualizer.",
+  "description": "DJ Ayyi setlist archive with an in-page audio player and visualizer.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

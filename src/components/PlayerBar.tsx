@@ -5,8 +5,6 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
-  AudioWaveform,
-  BarChart3,
   ChevronDown,
   ChevronUp,
   Disc,
@@ -14,24 +12,19 @@ import {
   Pause,
   Play,
   Repeat,
-  Repeat1,
   RotateCcw,
   RotateCw,
-  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
   Volume2,
   VolumeX,
-  Waves,
 } from 'lucide-react';
-import type { AccentTheme, PlayerState, VisualizerMode } from '../types';
-import { formatTime } from '../lib/playerUtils';
+import type { PlayerState } from '../types';
+import { formatTime, normalizeGenres } from '../lib/playerUtils';
 
 interface PlayerBarProps {
   player: PlayerState;
-  accent: AccentTheme;
-  visualizerMode: VisualizerMode;
   onToggle: () => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -41,27 +34,10 @@ interface PlayerBarProps {
   onToggleMute: () => void;
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
-  onAccent: (accent: AccentTheme) => void;
-  onVisualizerMode: (mode: VisualizerMode) => void;
-  onShare: () => Promise<boolean>;
 }
-
-const ACCENTS: { id: AccentTheme; label: string; color: string }[] = [
-  { id: 'cyan', label: 'Tema cyan', color: '#00f2ff' },
-  { id: 'violet', label: 'Tema violet', color: '#bc13fe' },
-  { id: 'pink', label: 'Tema pink', color: '#ff00ff' },
-];
-
-const MODES: { id: VisualizerMode; label: string; Icon: typeof BarChart3 }[] = [
-  { id: 'bars', label: 'Mode visualizer bars', Icon: BarChart3 },
-  { id: 'waveform', label: 'Mode visualizer waveform', Icon: AudioWaveform },
-  { id: 'radial', label: 'Mode visualizer radial', Icon: Waves },
-];
 
 export default function PlayerBar({
   player,
-  accent,
-  visualizerMode,
   onToggle,
   onNext,
   onPrevious,
@@ -71,13 +47,9 @@ export default function PlayerBar({
   onToggleMute,
   onToggleShuffle,
   onCycleRepeat,
-  onAccent,
-  onVisualizerMode,
-  onShare,
 }: PlayerBarProps) {
   const reduceMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
-  const [shareNote, setShareNote] = useState(false);
   const {
     currentSetlist,
     isPlaying,
@@ -90,72 +62,109 @@ export default function PlayerBar({
     repeat,
   } = player;
   const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0;
-
-  const handleShare = async () => {
-    const ok = await onShare();
-    if (ok) {
-      setShareNote(true);
-      window.setTimeout(() => setShareNote(false), 2500);
-    }
-  };
+  const genreLabel = normalizeGenres(currentSetlist.tags).join(' / ');
 
   const repeatLabel =
-    repeat === 'one' ? 'Ulangi satu mix' : repeat === 'all' ? 'Ulangi semua' : 'Ulangi mati';
+    repeat === 'one' ? 'Repeat one mix' : repeat === 'all' ? 'Repeat all mixes' : 'Repeat off';
 
   const transport = (
     <>
       <button
         type="button"
-        onClick={onPrevious}
-        className="transport-skip"
-        aria-label="Track sebelumnya"
-        title="Track sebelumnya (P)"
+        onClick={onToggleShuffle}
+        aria-pressed={shuffle}
+        aria-label="Shuffle playback order"
+        title="Shuffle"
+        className={`transport-skip transport-compact ${shuffle ? 'ring-2 ring-neon-cyan' : ''}`}
       >
-        <SkipBack className="w-5 h-5" aria-hidden="true" />
+        <Shuffle className="w-6 h-6" strokeWidth={2.5} aria-hidden="true" />
+        {shuffle ? (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-[3px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-cyan-700"
+          />
+        ) : null}
+      </button>
+      <button
+        type="button"
+        onClick={onPrevious}
+        className="transport-skip transport-compact"
+        aria-label="Previous track"
+        title="Previous track (P)"
+      >
+        <SkipBack className="w-6 h-6 fill-current" strokeWidth={2.2} aria-hidden="true" />
       </button>
       <button
         type="button"
         onClick={() => onSkip(-10)}
-        className="transport-skip"
-        aria-label="Mundur 10 detik"
-        title="Mundur 10 detik"
+        className="transport-skip transport-compact"
+        aria-label="Back 10 seconds"
+        title="Back 10 seconds"
       >
-        <RotateCcw className="w-5 h-5" aria-hidden="true" />
-        <span aria-hidden="true">10</span>
+        <span className="relative grid h-7 w-7 place-items-center" aria-hidden="true">
+          <RotateCcw className="h-7 w-7" strokeWidth={2.3} aria-hidden="true" />
+          <span className="skip-seconds-label">10</span>
+        </span>
       </button>
       <motion.button
         type="button"
         onClick={onToggle}
         whileTap={reduceMotion ? undefined : { scale: 0.94 }}
         className="transport-primary hover:scale-105 transition-transform"
-        aria-label={isBuffering ? 'Memuat audio' : isPlaying ? 'Jeda' : 'Putar'}
+        aria-label={isBuffering ? 'Loading audio' : isPlaying ? 'Pause' : 'Play'}
       >
         {isBuffering ? (
-          <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
+          <Loader2 className="w-7 h-7 animate-spin" strokeWidth={2.4} aria-hidden="true" />
         ) : isPlaying ? (
-          <Pause className="w-6 h-6 fill-current" aria-hidden="true" />
+          <Pause className="w-7 h-7 fill-current" strokeWidth={2} aria-hidden="true" />
         ) : (
-          <Play className="w-6 h-6 fill-current ml-0.5" aria-hidden="true" />
+          <Play className="w-7 h-7 fill-current ml-0.5" strokeWidth={2} aria-hidden="true" />
         )}
       </motion.button>
       <button
         type="button"
         onClick={() => onSkip(10)}
-        className="transport-skip"
-        aria-label="Maju 10 detik"
-        title="Maju 10 detik"
+        className="transport-skip transport-compact"
+        aria-label="Forward 10 seconds"
+        title="Forward 10 seconds"
       >
-        <RotateCw className="w-5 h-5" aria-hidden="true" />
-        <span aria-hidden="true">10</span>
+        <span className="relative grid h-7 w-7 place-items-center" aria-hidden="true">
+          <RotateCw className="h-7 w-7" strokeWidth={2.3} aria-hidden="true" />
+          <span className="skip-seconds-label">10</span>
+        </span>
       </button>
       <button
         type="button"
         onClick={onNext}
-        className="transport-skip"
-        aria-label="Track berikutnya"
-        title="Track berikutnya (N)"
+        className="transport-skip transport-compact"
+        aria-label="Next track"
+        title="Next track (N)"
       >
-        <SkipForward className="w-5 h-5" aria-hidden="true" />
+        <SkipForward className="w-6 h-6 fill-current" strokeWidth={2.2} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        onClick={onCycleRepeat}
+        aria-pressed={repeat !== 'off'}
+        aria-label={`${repeatLabel} — tap to change`}
+        title={repeatLabel}
+        className={`transport-skip transport-compact ${repeat !== 'off' ? 'ring-2 ring-neon-cyan' : ''}`}
+      >
+        <Repeat className="w-6 h-6" strokeWidth={2.5} aria-hidden="true" />
+        {repeat !== 'off' ? (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-[3px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-cyan-700"
+          />
+        ) : null}
+        {repeat === 'one' ? (
+          <span
+            aria-hidden="true"
+            className="absolute right-[3px] top-[2px] text-[10px] font-black leading-none text-cyan-800"
+          >
+            1
+          </span>
+        ) : null}
       </button>
     </>
   );
@@ -163,7 +172,7 @@ export default function PlayerBar({
   const seekBar = (
     <div className="w-full flex items-center gap-2 md:gap-3">
       <span
-        className="text-[11px] md:text-xs font-mono text-zinc-300 w-9 md:w-10 text-right tabular-nums"
+        className="text-xs font-mono text-zinc-100 w-10 text-right tabular-nums"
         aria-hidden="true"
       >
         {formatTime(currentTime)}
@@ -171,27 +180,24 @@ export default function PlayerBar({
       <div className="relative flex-1 h-5 flex items-center">
         <input
           type="range"
-          aria-label="Posisi pemutaran"
+          aria-label="Playback position"
           min={0}
           max={duration || 100}
           step={0.1}
           value={currentTime}
           onChange={(event) => onSeek(Number.parseFloat(event.target.value))}
-          className="player-range w-full h-1 bg-white/10 rounded-full appearance-none cursor-pointer relative z-10"
+          className="player-range w-full h-1.5 bg-white/10 rounded-full appearance-none cursor-pointer relative z-10"
         />
         <div
           aria-hidden="true"
-          className="absolute left-0 h-1 bg-gradient-to-r from-neon-purple to-neon-cyan pointer-events-none rounded-full"
+          className="absolute left-0 h-1.5 bg-gradient-to-r from-neon-purple to-neon-cyan pointer-events-none rounded-full"
           style={{
             width: `${progress * 100}%`,
             boxShadow: isPlaying ? '0 0 10px rgba(0, 242, 255, 0.4)' : 'none',
           }}
         />
       </div>
-      <span
-        className="text-[11px] md:text-xs font-mono text-zinc-300 w-9 md:w-10 tabular-nums"
-        aria-hidden="true"
-      >
+      <span className="text-xs font-mono text-zinc-100 w-10 tabular-nums" aria-hidden="true">
         -{formatTime(Math.max(0, duration - currentTime))}
       </span>
     </div>
@@ -203,13 +209,13 @@ export default function PlayerBar({
         type="button"
         onClick={onToggleMute}
         aria-pressed={muted}
-        aria-label={muted ? 'Suara aktifkan' : 'Bisukan suara'}
+        aria-label={muted ? 'Unmute' : 'Mute'}
         className="transport-skip"
       >
         {muted || volume === 0 ? (
-          <VolumeX className="w-5 h-5" aria-hidden="true" />
+          <VolumeX className="w-6 h-6" strokeWidth={2.4} aria-hidden="true" />
         ) : (
-          <Volume2 className="w-5 h-5" aria-hidden="true" />
+          <Volume2 className="w-6 h-6" strokeWidth={2.4} aria-hidden="true" />
         )}
       </button>
       <input
@@ -225,85 +231,6 @@ export default function PlayerBar({
     </div>
   );
 
-  const extraControls = (
-    <>
-      <button
-        type="button"
-        onClick={onToggleShuffle}
-        aria-pressed={shuffle}
-        aria-label="Acak urutan putar"
-        title="Acak"
-        className={`transport-skip ${shuffle ? 'ring-2 ring-neon-cyan' : ''}`}
-      >
-        <Shuffle className="w-4 h-4" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        onClick={onCycleRepeat}
-        aria-label={`${repeatLabel} — ketuk untuk mengubah`}
-        title={repeatLabel}
-        className={`transport-skip ${repeat !== 'off' ? 'ring-2 ring-neon-cyan' : ''}`}
-      >
-        {repeat === 'one' ? (
-          <Repeat1 className="w-4 h-4" aria-hidden="true" />
-        ) : (
-          <Repeat className="w-4 h-4" aria-hidden="true" />
-        )}
-      </button>
-      <div className="flex items-center gap-1" role="group" aria-label="Mode visualizer">
-        {MODES.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onVisualizerMode(id)}
-            aria-pressed={visualizerMode === id}
-            aria-label={label}
-            title={label}
-            className={`transport-skip ${visualizerMode === id ? 'ring-2 ring-neon-cyan' : ''}`}
-          >
-            <Icon className="w-4 h-4" aria-hidden="true" />
-          </button>
-        ))}
-      </div>
-      <div className="flex items-center gap-2" role="group" aria-label="Tema aksen warna">
-        {ACCENTS.map(({ id, label, color }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onAccent(id)}
-            aria-pressed={accent === id}
-            aria-label={label}
-            title={label}
-            className="w-6 h-6 rounded-full border-2 transition-transform hover:scale-110"
-            style={{
-              backgroundColor: color,
-              borderColor: accent === id ? '#ffffff' : 'transparent',
-            }}
-          />
-        ))}
-      </div>
-      <div className="relative">
-        <button
-          type="button"
-          onClick={handleShare}
-          aria-label="Bagikan tautan mix ini"
-          title="Bagikan tautan"
-          className="transport-skip"
-        >
-          <Share2 className="w-4 h-4" aria-hidden="true" />
-        </button>
-        {shareNote ? (
-          <span
-            role="status"
-            className="absolute -top-8 right-0 whitespace-nowrap rounded bg-black/80 px-2 py-1 text-[11px] text-white"
-          >
-            Tautan tersalin
-          </span>
-        ) : null}
-      </div>
-    </>
-  );
-
   return (
     <motion.div
       initial={reduceMotion ? false : { y: 100 }}
@@ -311,94 +238,54 @@ export default function PlayerBar({
       transition={{ duration: 0.3 }}
       className="y2k-player-deck fixed bottom-0 inset-x-0 z-50 px-3 py-3 md:px-8 md:py-4"
       role="region"
-      aria-label="Pemutar audio"
+      aria-label="Audio player"
     >
-      <div className="max-w-7xl mx-auto flex flex-col gap-2 md:gap-3">
-        <div className="flex items-center gap-3 md:gap-8">
-          <div className="flex items-center gap-3 min-w-0 md:min-w-[220px] md:max-w-[260px]">
-            <div
-              className="y2k-record-tile w-10 h-10 md:w-12 md:h-12 rounded-lg relative overflow-hidden flex-shrink-0"
-              aria-hidden="true"
-            >
-              <Disc
-                className={`absolute inset-0 m-auto w-5 h-5 md:w-6 md:h-6 text-white ${isPlaying ? 'animate-spin-slow' : ''}`}
-              />
-            </div>
-            <div className="min-w-0">
-              <p className="y2k-player-title text-xs md:text-sm font-bold truncate">
-                {currentSetlist.title}
-              </p>
-              <p className="y2k-player-tags text-[11px] uppercase tracking-widest truncate">
-                {currentSetlist.tags.join(' / ')}
-              </p>
-            </div>
+      <div className="mx-auto flex max-w-7xl flex-col gap-2.5 md:flex-row md:items-center md:gap-6">
+        <div className="flex min-w-0 items-center gap-3 md:w-60 md:shrink-0">
+          <div
+            className="y2k-record-tile relative h-10 w-10 shrink-0 overflow-hidden rounded-lg md:h-12 md:w-12"
+            aria-hidden="true"
+          >
+            <Disc
+              className={`absolute inset-0 m-auto h-5 w-5 text-white md:h-6 md:w-6 ${isPlaying ? 'animate-spin-slow' : ''}`}
+            />
           </div>
-
-          <div className="hidden md:flex items-center gap-3 mx-auto">{transport}</div>
-
-          <div className="flex md:hidden items-center gap-2 ml-auto">
-            <button
-              type="button"
-              onClick={() => onSkip(-10)}
-              className="transport-skip"
-              aria-label="Mundur 10 detik"
-            >
-              <RotateCcw className="w-5 h-5" aria-hidden="true" />
-              <span aria-hidden="true">10</span>
-            </button>
-            <motion.button
-              type="button"
-              onClick={onToggle}
-              whileTap={reduceMotion ? undefined : { scale: 0.94 }}
-              className="transport-primary"
-              aria-label={isBuffering ? 'Memuat audio' : isPlaying ? 'Jeda' : 'Putar'}
-            >
-              {isBuffering ? (
-                <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
-              ) : isPlaying ? (
-                <Pause className="w-6 h-6 fill-current" aria-hidden="true" />
-              ) : (
-                <Play className="w-6 h-6 fill-current ml-0.5" aria-hidden="true" />
-              )}
-            </motion.button>
-            <button
-              type="button"
-              onClick={() => setExpanded((prev) => !prev)}
-              aria-expanded={expanded}
-              aria-label={expanded ? 'Tutup kontrol penuh' : 'Buka kontrol penuh'}
-              className="transport-skip"
-            >
-              {expanded ? (
-                <ChevronDown className="w-5 h-5" aria-hidden="true" />
-              ) : (
-                <ChevronUp className="w-5 h-5" aria-hidden="true" />
-              )}
-            </button>
+          <div className="min-w-0 flex-1">
+            <p className="y2k-player-title truncate text-xs font-bold md:text-sm">
+              {currentSetlist.title}
+            </p>
+            <p className="y2k-player-tags truncate text-[11px] uppercase tracking-widest">
+              {genreLabel}
+            </p>
           </div>
-
-          <div className="hidden md:block ml-auto">{volumeControl}</div>
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            aria-expanded={expanded}
+            aria-label={expanded ? 'Close volume controls' : 'Open volume controls'}
+            className="transport-skip player-expand-toggle md:hidden"
+          >
+            {expanded ? (
+              <ChevronDown className="h-6 w-6" strokeWidth={2.4} aria-hidden="true" />
+            ) : (
+              <ChevronUp className="h-6 w-6" strokeWidth={2.4} aria-hidden="true" />
+            )}
+          </button>
         </div>
 
-        {seekBar}
+        <div className="flex min-w-0 flex-1 flex-col gap-2 md:gap-1.5">
+          <div className="flex items-center justify-center gap-1 sm:gap-2 md:gap-3">
+            {transport}
+          </div>
+          {seekBar}
+        </div>
 
-        <div
-          className={
-            expanded ? 'flex flex-wrap items-center justify-center gap-3 md:hidden' : 'hidden'
-          }
-        >
-          <div className="flex items-center gap-2">{transport}</div>
-          {volumeControl}
-        </div>
-        <div
-          className={
-            expanded
-              ? 'flex flex-wrap items-center justify-center gap-3'
-              : 'hidden md:flex flex-wrap items-center justify-center gap-3'
-          }
-        >
-          {extraControls}
-        </div>
+        <div className="hidden md:block md:shrink-0">{volumeControl}</div>
       </div>
+
+      {expanded ? (
+        <div className="mx-auto mt-2 flex max-w-7xl justify-center md:hidden">{volumeControl}</div>
+      ) : null}
     </motion.div>
   );
 }

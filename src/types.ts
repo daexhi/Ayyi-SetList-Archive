@@ -30,6 +30,3 @@ export interface PlayerState {
   repeat: 'off' | 'all' | 'one';
   error: { trackId: string; message: string } | null;
 }
-
-export type VisualizerMode = 'bars' | 'waveform' | 'radial';
-export type AccentTheme = 'cyan' | 'violet' | 'pink';
