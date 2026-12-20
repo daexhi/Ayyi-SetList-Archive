@@ -1,0 +1,18 @@
+{
+  "name": "Ayyi SetList Archive",
+  "short_name": "Ayyi",
+  "description": "Arsip setlist DJ Ayyi dengan pemutar audio dan visualizer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#030405",
+  "theme_color": "#030405",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
